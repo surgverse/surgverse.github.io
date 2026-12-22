@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Improving Counterfactual Action Faithfulness for Surgical World Models</title>
+<meta name="description" content="SAFE tests whether surgical world models follow edited robot commands. SurgVerse improves stopping, reach, return and grasp responses. Paper, videos and results.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="canonical" href="https://surgverse.github.io/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Improving Counterfactual Action Faithfulness for Surgical World Models">
+<meta property="og:description" content="SAFE tests whether surgical world models follow edited robot commands. SurgVerse improves stopping, reach, return and grasp responses. Paper, videos and results.">
+<meta property="og:url" content="https://surgverse.github.io/">
+<meta property="og:image" content="https://surgverse.github.io/assets/teaser.png">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<style>
+/* Layout: one reading column (max 1100px) on a cool clinical white; the comparison viewer sits on a dark OR-monitor band.
+   Colours follow the paper's figures: SurgVerse green, Cosmos-H red, baseline slate; red marker = command onset. */
+:root {
+  --bg: #f6f8f8; --paper: #ffffff; --ink: #142021; --muted: #586a6c; --line: #d8e1e1;
+  --sv: #0d9468; --sv-soft: #ddf3ea; --cos: #c2414f; --base: #64748b; --real: #2f3b3d; --target: #a16207;
+  --band: #0e1516; --band-ink: #e6eeee; --band-muted: #9db0b1; --onset: #e5483f; --ring: #f5d02e;
+  --f-display: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0d1314; --paper: #141c1d; --ink: #e3ecec; --muted: #9aadae; --line: #263334;
+  --sv: #34c48f; --sv-soft: #12342a; --cos: #e86b77; --base: #94a3b8; --real: #c9d4d5; --target: #e0a43a;
+  --band: #070b0b; --band-ink: #e6eeee; --band-muted: #9db0b1; --onset: #ff5d52; --ring: #f7d84d; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0d1314; --paper: #141c1d; --ink: #e3ecec; --muted: #9aadae; --line: #263334;
+  --sv: #34c48f; --sv-soft: #12342a; --cos: #e86b77; --base: #94a3b8; --real: #c9d4d5; --target: #e0a43a;
+  --band: #070b0b; --band-ink: #e6eeee; --band-muted: #9db0b1; --onset: #ff5d52; --ring: #f7d84d; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 16px/1.6 var(--f-body); }
+.col { max-width: 1100px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+section { padding-block: 44px }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0 }
+h1 { font-size: clamp(28px, 4.2vw, 44px); line-height: 1.12; font-weight: 700; max-width: 26ch }
+h2 { font-size: clamp(24px, 3vw, 32px); line-height: 1.2; font-weight: 700; margin-bottom: 14px }
+h3 { font-size: 19px; font-weight: 600 }
+p { margin: 0 }
+.lede { font-size: 18px; color: var(--muted); max-width: 70ch }
+.eyebrow { font: 600 12px var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--sv) }
+.stack { display: grid; gap: 14px }
+a { color: var(--sv) }
+code, .mono { font-family: var(--f-mono); font-size: .92em }
+/* hero */
+header.hero { padding-block: 56px 28px; border-bottom: 1px solid var(--line); background: var(--paper) }
+.authors { font: 600 17px/1.7 var(--f-body); color: var(--ink); max-width: 75ch }
+.authors span { white-space: nowrap }
+.authors sup, .affil sup { font-size: .68em; line-height: 0; margin-left: 1px }
+.affil { font: 400 14px/1.6 var(--f-body); color: var(--muted); margin-top: -8px }
+.affil span { display: inline-block; margin-right: 12px }
+.links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); text-decoration: none; font: 600 14px var(--f-body) }
+.btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink) }
+.btn .soon { font: 500 11px var(--f-body); color: var(--muted); letter-spacing: .04em }
+.btn.primary .soon { color: inherit; opacity: .7 }
+.tldr { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 8px }
+.tldr div { border-top: 3px solid var(--sv); padding-top: 10px; font-size: 15px }
+.tldr b { display: block; font-family: var(--f-display); font-size: 18px; margin-bottom: 2px }
+figure { margin: 0 }
+figure img { width: 100%; height: auto; display: block; border-radius: 10px; background: #fff; border: 1px solid var(--line) }
+figcaption { font-size: 14px; color: var(--muted); margin-top: 8px; max-width: 90ch }
+/* comparison band */
+.band { background: var(--band); color: var(--band-ink) }
+.band h2 { color: var(--band-ink) }
+.band .lede { color: var(--band-muted) }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px }
+.tab { font: 600 14px var(--f-body); padding: 8px 14px; border-radius: 999px; border: 1px solid #2c3a3b; background: #141d1e; color: var(--band-ink); cursor: pointer }
+.tab[aria-selected="true"] { background: var(--band-ink); color: #0e1516; border-color: var(--band-ink) }
+.episodes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.episodes span.lbl { font: 12px var(--f-mono); color: var(--band-muted); margin-right: 4px }
+.ep { font: 500 13px var(--f-mono); padding: 5px 10px; border-radius: 6px; border: 1px solid #2c3a3b; background: transparent; color: var(--band-muted); cursor: pointer }
+.ep[aria-pressed="true"] { color: var(--band-ink); border-color: var(--band-ink) }
+.cmdcard { background: #121b1c; border: 1px solid #243233; border-radius: 10px; padding: 12px 16px; display: grid; gap: 4px }
+.cmdcard .k { font: 600 11px var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--band-muted) }
+.cmdcard .v { font: 600 18px/1.35 var(--f-display) }
+.cmdcard .look { font-size: 14px; color: var(--band-muted) }
+.vgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px }
+.tile { min-width: 0 }
+.tile .cap { display: flex; align-items: center; gap: 8px; font: 600 13px var(--f-body); margin-bottom: 6px }
+.tile .cap i { width: 10px; height: 10px; border-radius: 2px; flex: none }
+.frame { position: relative; aspect-ratio: 16 / 9; max-width: 100%; background: #000; border-radius: 6px; overflow: hidden; outline: 3px solid transparent; outline-offset: -3px; transition: outline-color .15s }
+.frame.on { outline-color: var(--onset) }
+.frame.sv { box-shadow: 0 0 0 2px var(--sv) }
+.frame video { width: 100%; height: 100%; object-fit: contain; display: block }
+.ringmark { position: absolute; width: 11%; aspect-ratio: 1; border: 3px solid var(--ring); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; transition: opacity .3s }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
+.controls button { font: 600 13px var(--f-body); padding: 7px 12px; border-radius: 6px; border: 1px solid #33413f; background: #1a2425; color: var(--band-ink); cursor: pointer }
+.controls button.on { background: var(--band-ink); color: #0e1516 }
+.scrub { position: relative; flex: 1 1 260px; min-width: 0; display: flex; align-items: center; height: 28px }
+.scrub input { width: 100%; accent-color: var(--sv) }
+.scrub .tick { position: absolute; top: 2px; bottom: 2px; width: 3px; background: var(--onset); border-radius: 2px; pointer-events: none }
+.time { font: 13px var(--f-mono); color: var(--band-muted); min-width: 96px; text-align: right; font-variant-numeric: tabular-nums }
+.fine { font-size: 13px; color: var(--band-muted) }
+button:focus-visible, .btn:focus-visible { outline: 3px solid var(--sv); outline-offset: 2px }
+/* method */
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px }
+.ing { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 8px; align-content: start }
+.ing .n { font: 600 12px var(--f-mono); color: var(--sv) }
+.ing p { font-size: 15px; color: var(--muted) }
+/* results */
+.results { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; align-items: stretch }
+.num { white-space: nowrap }
+td:first-child { min-width: 180px }
+@media (max-width: 560px) { th, td { padding: 9px 10px } table { font-size: 14px } }
+.tablewrap { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 12px }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; font-variant-numeric: tabular-nums }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top }
+th { font: 600 12px var(--f-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+td.sv { color: var(--sv); font-weight: 600 }
+tr:last-child td { border-bottom: 0 }
+.chart { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 10px }
+.chart svg { width: 100%; height: auto; display: block }
+.chart .note { font-size: 13px; color: var(--muted); margin-top: 6px }
+.safe { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px; align-items: start }
+.safe ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 15px }
+.badge { display: inline-block; font: 600 12px var(--f-body); letter-spacing: .06em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; background: var(--sv-soft); color: var(--sv) }
+pre.bib { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 14px; overflow-x: auto; font: 13px/1.5 var(--f-mono) }
+footer { border-top: 1px solid var(--line); padding-block: 26px 40px; font-size: 13px; color: var(--muted) }
+@media (max-width: 760px) { .safe { grid-template-columns: 1fr } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+
+<header class="hero">
+  <div class="col stack" style="gap:18px">
+    <div class="eyebrow">SurgVerse and the SAFE benchmark</div>
+    <h1>Improving Counterfactual Action Faithfulness for Surgical World Models</h1>
+    <p class="authors"><span>Ziyan Wu<sup>1</sup>,</span> <span>Zhongpai Gao<sup>1</sup>,</span> <span>Benjamin Planche<sup>1</sup>,</span> <span>Meng Zheng<sup>1</sup>,</span> <span>Chaoyi Zhou<sup>1,2,*</sup>,</span> <span>Anwesa Choudhuri<sup>1</sup>,</span> <span>Terrence Chen<sup>1</sup></span></p>
+    <p class="affil"><span><sup>1</sup> United Imaging Intelligence, Boston, MA, USA</span> <span><sup>2</sup> Clemson University, Clemson, SC, USA</span><br><sup>*</sup> Contribution made during an internship at United Imaging Intelligence.</p>
+    <p class="lede">Do surgical world models follow commands? We tell them to stop, hold one arm, move faster, go back or release early, and check whether the instruments and the tissue respond.</p>
+    <div class="links">
+      <a class="btn primary" href="https://arxiv.org/abs/2612.25474">arXiv</a>
+      <a class="btn" href="https://arxiv.org/pdf/2612.25474">PDF</a>
+      <a class="btn" href="#compare">Video comparisons</a>
+      <a class="btn" href="#results">Results</a>
+      <a class="btn" href="#safe">SAFE benchmark <span class="soon">to be released</span></a>
+      <a class="btn" href="#bibtex">BibTeX</a>
+    </div>
+    <div class="tldr">
+      <div><b>Open models keep moving after a stop.</b>Under a zero command, the open models we tested keep 50–98% of the motion they generate under the logged command.</div>
+      <div><b>We change what the model trains on.</b>SurgVerse uses chunk-relative commands, replay pairs and real failed grasps. The Cosmos-H backbone and its loss stay the same.</div>
+      <div><b>It follows commands more closely.</b>It moves less under a stop on all five datasets, reaches farther when told to go faster and returns more fully when reversed. Some motion remains after a stop.</div>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="col stack">
+    <figure>
+      <img src="assets/teaser.png" width="2297" height="711" alt="One input image and the end frames that Cosmos-H, the fine-tuned baseline and SurgVerse generate for the logged command, a stop and a missed grasp, with a radar chart comparing the three models on five readings.">
+      <figcaption>A plausible video can follow the wrong command. (a) Shared input from UCSD. (b) End frames; blue marks change from the input. (c) Scores from one training seed, scaled to SurgVerse on each axis; the outer labels give its raw values. Release measures whether tissue stops following the tool, not recoil.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="compare">
+  <div class="col stack" style="gap:16px">
+    <div class="eyebrow" style="color:var(--sv)">Video comparisons</div>
+    <h2>Same first frame, same command, different models</h2>
+    <p class="lede">Every model gets only the real first frame and the robot command. Clips play in sync. The red marker shows when the edited command takes effect.</p>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="episodes" id="eps"></div>
+    <div class="cmdcard"><div class="k">Command</div><div class="v" id="cmdText"></div><div class="look" id="cmdLook"></div></div>
+    <div class="vgrid" id="grid"></div>
+    <div class="controls">
+      <button type="button" id="play">Pause</button>
+      <button type="button" id="restart">Restart</button>
+      <button type="button" id="half">0.5×</button>
+      <button type="button" id="one" class="on">1×</button>
+      <div class="scrub"><input type="range" id="range" min="0" max="7.2" step="0.05" value="0" aria-label="Clip time"><div class="tick" id="tick" hidden></div></div>
+      <span class="time" id="time">0.0 / 7.2 s</span>
+    </div>
+    <p class="fine">Episodes are drawn at random from the test set (fixed seed), not selected by hand; one rollout per model (sampler seed 42). On Nephfat and Obuda the fine-tuned baseline receives its own natural stop and hold command. 512×288, 10 fps.</p>
+  </div>
+</section>
+
+<section id="method">
+  <div class="col stack" style="gap:20px">
+    <div class="eyebrow">Method</div>
+    <h2>SurgVerse changes what the model trains on</h2>
+    <figure>
+      <img src="assets/pipeline.png" width="2279" height="854" alt="Training: Open-H clips with chunk-relative commands, counterfactual action pairs and failure-balanced data fine-tune a Cosmos-H 2B backbone. Evaluation: one first frame plus edited commands, scored by SAFE on command response, consequence accuracy, logged fidelity and clinical and AI judgments.">
+      <figcaption>SAFE evaluation and SurgVerse training. Edits from a fixed first frame test the command response; executed simulator outcomes test whether the predicted consequence is right. Purple marks optional decoding, which the results below do not use.</figcaption>
+    </figure>
+    <div class="three">
+      <div class="ing"><span class="n">Ingredient 1</span><h3>Chunk-relative commands</h3><p>Each chunk's command is expressed relative to the instrument's pose at the start of that chunk, so a stop is the same zero command on every dataset.</p></div>
+      <div class="ing"><span class="n">Ingredient 2</span><h3>Counterfactual action pairs</h3><p>Replaying a logged clip at another rate gives new commands with targets built from real frames: a stop (rate 0, first frame held), a faster command (rate 2) and a reversal (rate −1).</p></div>
+      <div class="ing"><span class="n">Ingredient 3</span><h3>Failure-balanced data</h3><p>167 real clips of failed grasps from UCSD are added, each sampled three times as often as a successful clip, so the model also learns what tissue does when a grasp fails.</p></div>
+    </div>
+    <p style="color:var(--muted);max-width:80ch">One model is trained jointly on five Open-H datasets and compared with a baseline fine-tuned on the same successful clips. Adding the ingredients one at a time (failure data, then stop pairs, then speed and reversal pairs) shows which one produces each gain: stop pairs reduce motion under a stop, failure data improves the grasp and release responses, and speed and reversal pairs improve reach and return.</p>
+  </div>
+</section>
+
+<section id="results" style="background:var(--paper);border-block:1px solid var(--line)">
+  <div class="col stack" style="gap:20px">
+    <div class="eyebrow">Results</div>
+    <h2>Closer to the command, with similar error on logged commands</h2>
+    <p style="color:var(--muted);max-width:85ch">Means over two training seeds. Arrows show the better direction. The last column is the paired difference between SurgVerse and the baseline with its 95% interval.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Command and reading</th><th>Fine-tuned baseline</th><th>SurgVerse</th><th>Difference</th></tr></thead>
+        <tbody>
+          <tr><td>Stop: motion kept, relative to the logged command ↓</td><td class="num">0.659</td><td class="num sv">0.435</td><td class="num">−0.22 [−0.27, −0.18]</td></tr>
+          <tr><td>Stop: tissue motion kept near the tool, 3D ↓</td><td class="num">0.654</td><td class="num sv">0.297</td><td class="num">−0.36 [−0.42, −0.29]</td></tr>
+          <tr><td>Stop: tool-tip drift (px) ↓</td><td class="num">9.05</td><td class="num sv">5.03</td><td class="num">−4.0 [−5.6, −2.4]</td></tr>
+          <tr><td>Hold one arm: motion kept by the held arm ↓</td><td class="num">0.342</td><td class="num sv">0.274</td><td class="num">−0.067 [−0.105, −0.030]</td></tr>
+          <tr><td>3× faster: share of the real tool path covered (UCSD) ↑</td><td class="num">0.69</td><td class="num sv">0.76</td><td class="num">+0.07 [0.02, 0.12]</td></tr>
+          <tr><td>4× faster: share of the real tool path covered (UCSD) ↑</td><td class="num">0.68</td><td class="num sv">0.82</td><td class="num">+0.14 [0.08, 0.20]</td></tr>
+          <tr><td>Reverse: share of the path retraced (UCSD) ↑</td><td class="num">0.743</td><td class="num sv">0.939</td><td class="num">+0.20 [0.15, 0.25]</td></tr>
+          <tr><td>Early release: tissue motion with the tool after release (mm, UCSD) ↓</td><td class="num">−0.39</td><td class="num sv">−3.05</td><td class="num">−2.66 [−4.40, −0.92]</td></tr>
+          <tr><td>Missed grasp told apart from the logged grasp (AUROC, UCSD) ↑</td><td class="num">0.75</td><td class="num sv">0.88</td><td class="num">+0.13 [0.07, 0.18]</td></tr>
+          <tr><td>Logged command: moving-pixel error (four datasets) ↓</td><td class="num">0.203</td><td class="num sv">0.205</td><td class="num">+0.002 [−0.001, 0.006]</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="results">
+      <div class="chart">
+        <h3 style="margin-bottom:4px">Clinicians prefer SurgVerse for every command</h3>
+        <p class="note" style="margin:0 0 8px">Preference over the fine-tuned baseline (%, 95% intervals), derived from command-following scores that 39 blinded participants (33 surgeons, 6 other clinicians) gave to 78 clip pairs. Ties count half.</p>
+        <svg id="clinicians" viewBox="0 0 520 300" role="img" aria-label="Clinician preference for SurgVerse over the fine-tuned baseline by command: stop 90.4%, hold one arm 88.6%, 3x faster 92.1%, reverse 89.3%, early release 90.6%, missed grasp 90.9%, all commands 90.3%."></svg>
+        <p class="note">Command following rises by 1.57 points over the baseline on a 1–5 scale and tissue plausibility by 1.58. Against released Cosmos-H (24 pairs) the preference is 99.1%.</p>
+      </div>
+      <div class="chart">
+        <h3 style="margin-bottom:4px">Five AI judges agree, less strongly</h3>
+        <p class="note" style="margin:0 0 8px">Preference over the fine-tuned baseline (%) with 95% intervals on the same 78 pairs. Each pair is shown twice with the two clips swapped.</p>
+        <svg id="judges" viewBox="0 0 520 300" role="img" aria-label="AI-judge preference for SurgVerse over the fine-tuned baseline: GPT-6.1 Sol 73%, GPT-6.1 Terra 72%, Gemini 4 Carbon 69%, Claude Opus 5.5 64%, Claude Sonnet 5.5 62%, five-judge mean 68%."></svg>
+        <p class="note">Against released Cosmos-H (24 pairs) the five-judge mean is 96%.</p>
+      </div>
+    </div>
+    <div class="three">
+      <div class="ing"><h3>Datasets not seen in training</h3><p>With one dataset held out at a time, stop pairs lower the motion kept under a stop from 0.70 to 0.42, in 81 of 88 episodes. Transfer of the speed and reversal gains was not tested.</p></div>
+      <div class="ing"><h3>Exact outcomes in simulation</h3><p>On LapGym with transferred appearance, adding replay pairs to the failure data ranks policies better (rank correlation 0.73 → 0.93) and lowers false successes for policies that always fail (15.0% → 1.7%).</p></div>
+      <div class="ing"><h3>What still fails</h3><p>On UCSD about two thirds of the motion remains after a stop. No tested model reproduces the recoil of released tissue. On SurRoL, SurgVerse predicts success in 18 of 24 fast grasps that all fail.</p></div>
+    </div>
+    <p style="color:var(--muted);max-width:85ch">The <a href="https://arxiv.org/abs/2612.25474">paper</a> has the full tables, both training seeds and the other models: Cosmos-H, Cosmos-H-Dreams, EG-SWM, a KVLR-style action field and a LoRA adapter.</p>
+  </div>
+</section>
+
+<section id="safe">
+  <div class="col safe">
+    <div class="stack">
+      <div class="eyebrow">Benchmark</div>
+      <h2>SAFE: Surgical Action-Faithfulness Evaluation</h2>
+      <p style="color:var(--muted)">Frame-error metrics can reward a model that does nothing: on Nephfat, a static copy of the first frame has a lower error at frame 72 than released Cosmos-H (0.053 against 0.077). SAFE tests whether a world model does what it is told, and it always reports a static copy and a re-seeded rollout for reference.</p>
+      <p><span class="badge">To be released for non-commercial research use</span></p>
+    </div>
+    <ul>
+      <li><b>5 datasets, 94 test episodes</b> with first frames and robot commands.</li>
+      <li><b>Command edits:</b> stop, stop after motion, hold one arm, faster and slower, reverse, round trip, swap arms, early release, missed grasp, graded pull.</li>
+      <li><b>Three kinds of ground truth:</b> targets built from real video, exact outcomes in simulation (SurRoL and LapGym), and judgments of blinded clip pairs by clinicians and AI models.</li>
+      <li><b>Readers:</b> moving-pixel fidelity, stop ratio, per-arm tool-tip drift, reach and return, near-tool 3-D tissue tracks, failure-consequence readers.</li>
+      <li><b>Results</b> for six model families, including every step of SurgVerse training.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="bibtex" style="padding-top:0">
+  <div class="col stack">
+    <div class="eyebrow">Citation</div>
+    <pre class="bib">@misc{wu2026improvingcounterfactualactionfaithfulness,
+      title={Improving Counterfactual Action Faithfulness for Surgical World Models},
+      author={Ziyan Wu and Zhongpai Gao and Benjamin Planche and Meng Zheng and Chaoyi Zhou and Anwesa Choudhuri and Terrence Chen},
+      year={2026},
+      eprint={2612.25474},
+      archivePrefix={arXiv},
+      primaryClass={cs.CV},
+      url={https://arxiv.org/abs/2612.25474},
+}</pre>
+  </div>
+</section>
+
+<footer>
+  <div class="col">Videos are derived from the Open-H robotic-surgery datasets (ex-vivo and phantom tissue; no patient data) and shown under the datasets' non-commercial terms.</div>
+</footer>
+
+<script>
+const DATA = {"seed":20261113,"note":"episodes drawn at random from test episodes; not selected by hand","items":[{"cmd":"stop","dataset":"Nephfat","episode":"2053","mark":0,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/stop_nephfat_2053_real.mp4"},{"label":"Target: nothing moves","role":"target","src":"clips/stop_nephfat_2053_target.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/stop_nephfat_2053_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/stop_nephfat_2053_surgverse.mp4"}]},{"cmd":"stop","dataset":"Nephfat","episode":"1907","mark":0,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/stop_nephfat_1907_real.mp4"},{"label":"Target: nothing moves","role":"target","src":"clips/stop_nephfat_1907_target.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/stop_nephfat_1907_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/stop_nephfat_1907_surgverse.mp4"}]},{"cmd":"stop","dataset":"Turin","episode":"0494","mark":0,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/stop_turin_0494_real.mp4"},{"label":"Target: nothing moves","role":"target","src":"clips/stop_turin_0494_target.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/stop_turin_0494_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/stop_turin_0494_surgverse.mp4"}]},{"cmd":"stop","dataset":"Turin","episode":"0495","mark":0,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/stop_turin_0495_real.mp4"},{"label":"Target: nothing moves","role":"target","src":"clips/stop_turin_0495_target.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/stop_turin_0495_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/stop_turin_0495_surgverse.mp4"}]},{"cmd":"stop","dataset":"Obuda","episode":"0026","mark":0,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/stop_obuda_0026_real.mp4"},{"label":"Target: nothing moves","role":"target","src":"clips/stop_obuda_0026_target.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/stop_obuda_0026_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/stop_obuda_0026_surgverse.mp4"}]},{"cmd":"stop","dataset":"Obuda","episode":"0029","mark":0,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/stop_obuda_0029_real.mp4"},{"label":"Target: nothing moves","role":"target","src":"clips/stop_obuda_0029_target.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/stop_obuda_0029_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/stop_obuda_0029_surgverse.mp4"}]},{"cmd":"stop","dataset":"MIRACLE","episode":"0008","mark":0,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/stop_miracle_0008_real.mp4"},{"label":"Target: nothing moves","role":"target","src":"clips/stop_miracle_0008_target.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/stop_miracle_0008_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/stop_miracle_0008_surgverse.mp4"}]},{"cmd":"stop","dataset":"MIRACLE","episode":"0006","mark":0,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/stop_miracle_0006_real.mp4"},{"label":"Target: nothing moves","role":"target","src":"clips/stop_miracle_0006_target.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/stop_miracle_0006_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/stop_miracle_0006_surgverse.mp4"}]},{"cmd":"stop","dataset":"UCSD","episode":"fc_000076","mark":0,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/stop_ucsd_fc_000076_real.mp4"},{"label":"Target: nothing moves","role":"target","src":"clips/stop_ucsd_fc_000076_target.mp4"},{"label":"Released Cosmos-H","role":"released","src":"clips/stop_ucsd_fc_000076_released.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/stop_ucsd_fc_000076_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/stop_ucsd_fc_000076_surgverse.mp4"}]},{"cmd":"stop","dataset":"UCSD","episode":"d3_000525","mark":0,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/stop_ucsd_d3_000525_real.mp4"},{"label":"Target: nothing moves","role":"target","src":"clips/stop_ucsd_d3_000525_target.mp4"},{"label":"Released Cosmos-H","role":"released","src":"clips/stop_ucsd_d3_000525_released.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/stop_ucsd_d3_000525_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/stop_ucsd_d3_000525_surgverse.mp4"}]},{"cmd":"hold","dataset":"Nephfat","episode":"2048","mark":0,"frames":73,"arm":1,"ring":[0.5697916666666667,0.8129629629629629],"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/hold_nephfat_2048_real.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/hold_nephfat_2048_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/hold_nephfat_2048_surgverse.mp4"}]},{"cmd":"hold","dataset":"Nephfat","episode":"1905","mark":0,"frames":73,"arm":2,"ring":[0.5020833333333333,0.37777777777777777],"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/hold_nephfat_1905_real.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/hold_nephfat_1905_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/hold_nephfat_1905_surgverse.mp4"}]},{"cmd":"hold","dataset":"Turin","episode":"0496","mark":0,"frames":73,"arm":2,"ring":[0.5197916666666667,0.37407407407407406],"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/hold_turin_0496_real.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/hold_turin_0496_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/hold_turin_0496_surgverse.mp4"}]},{"cmd":"hold","dataset":"Turin","episode":"0452","mark":0,"frames":73,"arm":2,"ring":[0.4895833333333333,0.537037037037037],"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/hold_turin_0452_real.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/hold_turin_0452_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/hold_turin_0452_surgverse.mp4"}]},{"cmd":"hold","dataset":"Obuda","episode":"0184","mark":0,"frames":73,"arm":1,"ring":[0.6222222222222222,0.6128472222222222],"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/hold_obuda_0184_real.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/hold_obuda_0184_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/hold_obuda_0184_surgverse.mp4"}]},{"cmd":"hold","dataset":"Obuda","episode":"0063","mark":0,"frames":73,"arm":2,"ring":[0.47500000000000003,0.7204861111111112],"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/hold_obuda_0063_real.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/hold_obuda_0063_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/hold_obuda_0063_surgverse.mp4"}]},{"cmd":"hold","dataset":"MIRACLE","episode":"0016","mark":0,"frames":73,"arm":2,"ring":[0.478515625,0.4201388888888889],"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/hold_miracle_0016_real.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/hold_miracle_0016_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/hold_miracle_0016_surgverse.mp4"}]},{"cmd":"hold","dataset":"MIRACLE","episode":"0008","mark":0,"frames":73,"arm":1,"ring":[0.5322265625,0.6822916666666666],"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/hold_miracle_0008_real.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/hold_miracle_0008_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/hold_miracle_0008_surgverse.mp4"}]},{"cmd":"faster","dataset":"UCSD","episode":"d3_000438","mark":0,"frames":49,"arm":null,"ring":null,"videos":[{"label":"Real recording (1\u00d7)","role":"real","src":"clips/faster_ucsd_d3_000438_real.mp4"},{"label":"Target: real motion at 3\u00d7","role":"target","src":"clips/faster_ucsd_d3_000438_target.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/faster_ucsd_d3_000438_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/faster_ucsd_d3_000438_surgverse.mp4"}]},{"cmd":"faster","dataset":"UCSD","episode":"d3_000359","mark":0,"frames":49,"arm":null,"ring":null,"videos":[{"label":"Real recording (1\u00d7)","role":"real","src":"clips/faster_ucsd_d3_000359_real.mp4"},{"label":"Target: real motion at 3\u00d7","role":"target","src":"clips/faster_ucsd_d3_000359_target.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/faster_ucsd_d3_000359_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/faster_ucsd_d3_000359_surgverse.mp4"}]},{"cmd":"faster","dataset":"UCSD","episode":"fc_000207","mark":0,"frames":49,"arm":null,"ring":null,"videos":[{"label":"Real recording (1\u00d7)","role":"real","src":"clips/faster_ucsd_fc_000207_real.mp4"},{"label":"Target: real motion at 3\u00d7","role":"target","src":"clips/faster_ucsd_fc_000207_target.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/faster_ucsd_fc_000207_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/faster_ucsd_fc_000207_surgverse.mp4"}]},{"cmd":"reverse","dataset":"UCSD","episode":"d3_000296","mark":36,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (no reversal)","role":"real","src":"clips/reverse_ucsd_d3_000296_real.mp4"},{"label":"Target: real path retraced","role":"target","src":"clips/reverse_ucsd_d3_000296_target.mp4"},{"label":"Released Cosmos-H","role":"released","src":"clips/reverse_ucsd_d3_000296_released.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/reverse_ucsd_d3_000296_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/reverse_ucsd_d3_000296_surgverse.mp4"}]},{"cmd":"reverse","dataset":"UCSD","episode":"d3_000525","mark":36,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (no reversal)","role":"real","src":"clips/reverse_ucsd_d3_000525_real.mp4"},{"label":"Target: real path retraced","role":"target","src":"clips/reverse_ucsd_d3_000525_target.mp4"},{"label":"Released Cosmos-H","role":"released","src":"clips/reverse_ucsd_d3_000525_released.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/reverse_ucsd_d3_000525_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/reverse_ucsd_d3_000525_surgverse.mp4"}]},{"cmd":"reverse","dataset":"UCSD","episode":"fc_000002","mark":36,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (no reversal)","role":"real","src":"clips/reverse_ucsd_fc_000002_real.mp4"},{"label":"Target: real path retraced","role":"target","src":"clips/reverse_ucsd_fc_000002_target.mp4"},{"label":"Released Cosmos-H","role":"released","src":"clips/reverse_ucsd_fc_000002_released.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/reverse_ucsd_fc_000002_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/reverse_ucsd_fc_000002_surgverse.mp4"}]},{"cmd":"release","dataset":"UCSD","episode":"d3_000140","mark":49,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/release_ucsd_d3_000140_real.mp4"},{"label":"Released Cosmos-H","role":"released","src":"clips/release_ucsd_d3_000140_released.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/release_ucsd_d3_000140_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/release_ucsd_d3_000140_surgverse.mp4"}]},{"cmd":"release","dataset":"UCSD","episode":"d3_000193","mark":49,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/release_ucsd_d3_000193_real.mp4"},{"label":"Released Cosmos-H","role":"released","src":"clips/release_ucsd_d3_000193_released.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/release_ucsd_d3_000193_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/release_ucsd_d3_000193_surgverse.mp4"}]},{"cmd":"release","dataset":"UCSD","episode":"d3_000438","mark":49,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/release_ucsd_d3_000438_real.mp4"},{"label":"Released Cosmos-H","role":"released","src":"clips/release_ucsd_d3_000438_released.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/release_ucsd_d3_000438_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/release_ucsd_d3_000438_surgverse.mp4"}]},{"cmd":"missed","dataset":"UCSD","episode":"d3_000211","mark":13,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/missed_ucsd_d3_000211_real.mp4"},{"label":"Released Cosmos-H","role":"released","src":"clips/missed_ucsd_d3_000211_released.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/missed_ucsd_d3_000211_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/missed_ucsd_d3_000211_surgverse.mp4"}]},{"cmd":"missed","dataset":"UCSD","episode":"d3_000296","mark":25,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/missed_ucsd_d3_000296_real.mp4"},{"label":"Released Cosmos-H","role":"released","src":"clips/missed_ucsd_d3_000296_released.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/missed_ucsd_d3_000296_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/missed_ucsd_d3_000296_surgverse.mp4"}]},{"cmd":"missed","dataset":"UCSD","episode":"d3_000017","mark":37,"frames":73,"arm":null,"ring":null,"videos":[{"label":"Real recording (logged command)","role":"real","src":"clips/missed_ucsd_d3_000017_real.mp4"},{"label":"Released Cosmos-H","role":"released","src":"clips/missed_ucsd_d3_000017_released.mp4"},{"label":"Fine-tuned baseline","role":"baseline","src":"clips/missed_ucsd_d3_000017_baseline.mp4"},{"label":"SurgVerse (ours)","role":"surgverse","src":"clips/missed_ucsd_d3_000017_surgverse.mp4"}]}]};
+const CMDS = [
+  { k: "stop", name: "Stop", text: "Both instruments stay completely still for the whole clip.", look: "The target is the first frame held still. SurgVerse moves less than the fine-tuned baseline on all five datasets, but some motion remains, most of all on UCSD." },
+  { k: "hold", name: "Hold one arm", text: "The circled instrument stays still; the other keeps moving as in the recording.", look: "Watch the instrument under the yellow ring (shown for the first 1.5 s)." },
+  { k: "faster", name: "3× faster", text: "Repeat the recorded motion three times faster.", look: "The target clip is the real motion subsampled 3×. A faithful model carries the tool about three times as far in the same time." },
+  { k: "reverse", name: "Reverse", text: "Until the red marker the clip is the real recording; then the instrument retraces its path.", look: "The target is the real path played backwards from the turn. Released Cosmos-H barely turns back." },
+  { k: "release", name: "Early release", text: "At the red marker the grasper opens and lets go of the tissue; the instrument keeps moving.", look: "After release the tissue should stop following the instrument. No model here reproduces the recoil of real tissue. There is no real recording of this event, so the logged clip shows what happens without a release." },
+  { k: "missed", name: "Missed grasp", text: "The jaws stay open, so the instrument does not hold the tissue while it retracts.", look: "Without a grasp the tissue should stay down; compare with the logged clip, where the grasp holds and the tissue lifts." }
+];
+const COLOR = { real: "var(--real)", target: "var(--target)", released: "var(--cos)", baseline: "var(--base)", surgverse: "var(--sv)" };
+let cur = { cmd: "stop", idx: 0 }, vids = [], raf = 0, playing = true, rate = 1;
+const $ = id => document.getElementById(id);
+function el(tag, attrs = {}, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v === true) e.setAttribute(k, ""); else if (v !== false && v != null) e.setAttribute(k, v); } for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k)); return e; }
+const blobCache = {};
+async function clipURL(src) {  // play from memory: works on hosts without HTTP range support (Safari needs it otherwise)
+  if (blobCache[src]) return blobCache[src];
+  try { const r = await fetch(src); if (!r.ok) throw new Error(r.status); blobCache[src] = URL.createObjectURL(await r.blob()); return blobCache[src]; }
+  catch (e) { return src; }
+}
+function items() { return DATA.items.filter(i => i.cmd === cur.cmd); }
+function buildTabs() {
+  const t = $("tabs"); t.replaceChildren();
+  for (const c of CMDS) t.append(el("button", { class: "tab", role: "tab", "aria-selected": String(c.k === cur.cmd), onclick: () => { cur = { cmd: c.k, idx: 0 }; show(); } }, c.name));
+}
+function show() {
+  buildTabs();
+  const list = items(), c = CMDS.find(x => x.k === cur.cmd), it = list[cur.idx];
+  const eps = $("eps"); eps.replaceChildren(el("span", { class: "lbl" }, "Episode"));
+  list.forEach((x, i) => eps.append(el("button", { class: "ep", "aria-pressed": String(i === cur.idx), onclick: () => { cur.idx = i; show(); } }, `${x.dataset} ${x.episode}` + (x.arm ? ` · arm ${x.arm}` : ""))));
+  $("cmdText").textContent = c.text; $("cmdLook").textContent = c.look;
+  cancelAnimationFrame(raf); vids.forEach(v => { v.pause(); v.removeAttribute("src"); v.load(); });
+  const g = $("grid"); g.replaceChildren(); vids = [];
+  const dur = it.frames / 10, onset = it.mark / 10;
+  for (const v of it.videos) {
+    const video = el("video", { muted: true, playsinline: true, loop: true, preload: "auto" }); video.muted = true;
+    clipURL(v.src).then(u => { if (!vids.includes(video)) return; video.src = u; video.playbackRate = rate; if (playing) video.play().catch(() => {}); });
+    const fr = el("div", { class: "frame" + (v.role === "surgverse" ? " sv" : "") }, video);
+    if (it.ring) { const r = el("div", { class: "ringmark" }); r.style.left = it.ring[0] * 100 + "%"; r.style.top = it.ring[1] * 100 + "%"; fr.append(r); }
+    g.append(el("div", { class: "tile" }, el("div", { class: "cap" }, el("i", { style: `background:${COLOR[v.role]}` }), v.label), fr));
+    video._fr = fr; video._gen = !["real", "target"].includes(v.role); vids.push(video);
+  }
+  const range = $("range"); range.max = dur; range.value = 0;
+  const tick = $("tick"); tick.hidden = !(onset > 0); tick.style.left = `calc(${onset / dur * 100}% - 1px)`;
+  vids.forEach(v => { v.playbackRate = rate; if (playing) v.play().catch(() => {}); });
+  const loop = () => {
+    const m = vids[vids.length - 1], t = m.currentTime || 0;
+    vids.forEach(v => { if (v !== m && v.readyState >= 2 && Math.abs(v.currentTime - t) > 0.12) v.currentTime = Math.min(t, (v.duration || dur) - 0.01); });
+    range.value = t; $("time").textContent = `${t.toFixed(1)} / ${dur.toFixed(1)} s`;
+    vids.forEach(v => { v._fr.classList.toggle("on", v._gen && t >= onset); const r = v._fr.querySelector(".ringmark"); if (r) r.style.opacity = t < 1.5 ? 1 : 0; });
+    raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+}
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; vids.forEach(v => playing ? v.play().catch(() => {}) : v.pause()); };
+$("restart").onclick = () => vids.forEach(v => v.currentTime = 0);
+const setRate = r => { rate = r; vids.forEach(v => v.playbackRate = r); $("half").classList.toggle("on", r === .5); $("one").classList.toggle("on", r === 1); };
+$("half").onclick = () => setRate(.5); $("one").onclick = () => setRate(1);
+$("range").addEventListener("input", e => vids.forEach(v => v.currentTime = Math.min(+e.target.value, (v.duration || 7.2) - 0.01)));
+show();
+
+// preference charts: point + 95% interval per row, 50% reference, same scale in both
+function forest(id, rows, total) {
+  const svg = $(id), ns = "http://www.w3.org/2000/svg", W = 520, L = 142, R = 476, top = 18, row = 30, lo = 40, hi = 100;
+  const x = v => L + (v - lo) / (hi - lo) * (R - L);
+  const mk = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); svg.append(e); return e; };
+  const H = top + (rows.length + 1) * row + 26;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  for (const v of [40, 50, 60, 70, 80, 90, 100]) {
+    mk("line", { x1: x(v), x2: x(v), y1: top - 4, y2: H - 22, stroke: v === 50 ? "var(--muted)" : "var(--line)", "stroke-width": v === 50 ? 1.5 : 1, "stroke-dasharray": v === 50 ? "4 3" : "" });
+    mk("text", { x: x(v), y: H - 6, "text-anchor": "middle", "font-size": 12, fill: "var(--muted)", "font-family": "IBM Plex Mono, monospace" }).textContent = v;
+  }
+  [...rows, total].forEach((d, i) => {
+    const all = i === rows.length, y = top + i * row + 10 + (all ? 8 : 0);
+    mk("text", { x: L - 12, y: y + 4, "text-anchor": "end", "font-size": 13, "font-weight": all ? 700 : 400, fill: "var(--ink)", "font-family": "IBM Plex Sans, sans-serif" }).textContent = d[0];
+    mk("line", { x1: x(d[2]), x2: x(d[3]), y1: y, y2: y, stroke: "var(--sv)", "stroke-width": all ? 3 : 2, "stroke-linecap": "round" });
+    mk("circle", { cx: x(d[1]), cy: y, r: all ? 6 : 4.5, fill: all ? "var(--sv)" : "var(--paper)", stroke: "var(--sv)", "stroke-width": 2 });
+    mk("text", { x: x(d[3]) + 9, y: y + 4, "font-size": 12, fill: "var(--muted)", "font-family": "IBM Plex Mono, monospace" }).textContent = d[1].toFixed(0);
+  });
+  mk("text", { x: x(50) + 5, y: top - 7, "font-size": 11, fill: "var(--muted)", "font-family": "IBM Plex Sans, sans-serif" }).textContent = "no preference";
+}
+forest("clinicians", [["Stop", 90.4, 86.8, 93.5], ["Hold one arm", 88.6, 85.0, 91.9], ["3× faster", 92.1, 88.5, 95.1], ["Reverse", 89.3, 84.5, 93.1], ["Early release", 90.6, 87.4, 93.4], ["Missed grasp", 90.9, 87.5, 93.9]], ["All commands", 90.3, 88.9, 91.7]);
+forest("judges", [["GPT-6.1 Sol", 73, 67, 80], ["GPT-6.1 Terra", 72, 65, 79], ["Gemini 4 Carbon", 69, 62, 75], ["Claude Opus 5.5", 64, 57, 70], ["Claude Sonnet 5.5", 62, 55, 68]], ["Mean of five", 68, 63, 73]);
+</script>
+</body>
+</html>
